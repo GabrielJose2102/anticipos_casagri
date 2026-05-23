@@ -1,0 +1,280 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Asistente de Ayuda (Wizard) -->
+    <record id="view_advance_help_wizard_form" model="ir.ui.view">
+        <field name="name">advance.help.wizard.form</field>
+        <field name="model">advance.help.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Ayuda de Anticipos">
+                <field name="help_content" nolabel="1"/>
+                <footer>
+                    <button string="Entendido" class="btn btn-primary" special="cancel" data-hotkey="z"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_advance_help_wizard" model="ir.actions.act_window">
+        <field name="name">Ayuda de Anticipos</field>
+        <field name="res_model">advance.help.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <record id="account.action_move_out_invoice_type" model="ir.actions.act_window">
+        <field name="domain">[('move_type', '=', 'out_invoice'), ('is_advance_document', '=', False)]</field>
+    </record>
+
+    <record id="account.action_move_in_invoice_type" model="ir.actions.act_window">
+        <field name="domain">[('move_type', '=', 'in_invoice'), ('is_advance_document', '=', False)]</field>
+    </record>
+
+    <!-- Vista de Lista exclusiva para Anticipos de Clientes -->
+    <record id="view_tree_advance_customer" model="ir.ui.view">
+        <field name="name">account.move.tree.advance.customer</field>
+        <field name="model">account.move</field>
+        <field name="arch" type="xml">
+            <list string="Anticipos de Clientes">
+                <field name="name" string="Número" decoration-bf="1"/>
+                <field name="partner_id" string="Cliente"/>
+                <field name="invoice_date" string="Fecha Anticipo"/>
+                <field name="advance_sale_order_id" string="Orden de Venta"/>
+                <field name="amount_total_signed" string="Total" sum="Total"/>
+                <field name="advance_pending_amount" string="Por Aplicar" sum="Pendiente"/>
+                <field name="advance_application_state" string="Cruce" widget="badge" decoration-info="advance_application_state == 'not_applied'" decoration-success="advance_application_state == 'applied'" decoration-warning="advance_application_state == 'partial'"/>
+                <field name="state" string="Estado" widget="badge" decoration-success="state == 'posted'"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Vista de Lista exclusiva para Anticipos a Proveedores -->
+    <record id="view_tree_advance_supplier" model="ir.ui.view">
+        <field name="name">account.move.tree.advance.supplier</field>
+        <field name="model">account.move</field>
+        <field name="arch" type="xml">
+            <list string="Anticipos a Proveedores">
+                <field name="name" string="Número" decoration-bf="1"/>
+                <field name="partner_id" string="Proveedor"/>
+                <field name="invoice_date" string="Fecha Anticipo"/>
+                <field name="advance_purchase_order_id" string="Orden de Compra"/>
+                <field name="amount_total_signed" string="Total" sum="Total"/>
+                <field name="advance_pending_amount" string="Por Aplicar" sum="Pendiente"/>
+                <field name="advance_application_state" string="Cruce" widget="badge" decoration-info="advance_application_state == 'not_applied'" decoration-success="advance_application_state == 'applied'" decoration-warning="advance_application_state == 'partial'"/>
+                <field name="state" string="Estado" widget="badge" decoration-success="state == 'posted'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_move_form_inherit_advance" model="ir.ui.view">
+        <field name="name">account.move.form.inherit.advance</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+
+            <xpath expr="//sheet" position="before">
+                <div class="alert alert-info text-center mb-0" role="alert" invisible="is_advance_document or available_advance_count == 0 or state == 'cancel' or payment_state in ('in_payment', 'paid') or amount_residual == 0">
+                    Este contacto tiene <strong><field name="available_advance_count" class="oe_inline"/></strong> anticipo(s) disponible(s) sin aplicar.
+                    <button name="action_apply_available_advances" 
+                            type="object" 
+                            string="Habilitar para cruce" 
+                            class="btn btn-link" 
+                            invisible="state != 'posted'"/>
+                    <span invisible="state == 'posted'">(Publique esta factura para poder utilizarlos)</span>
+                </div>
+            </xpath>
+
+            <!-- Ocultar botón Registrar Pago si el saldo es cero o si el anticipo ya fue completamente aplicado -->
+            <xpath expr="//button[@id='account_invoice_payment_btn']" position="attributes">
+                <attribute name="invisible" separator=" or " add="payment_state in ('in_payment', 'paid') or amount_residual == 0 or (is_advance_document and advance_application_state == 'applied')"/>
+            </xpath>
+            
+            <xpath expr="//button[@name='action_register_payment' and not(@id='account_invoice_payment_btn')]" position="attributes">
+                <attribute name="invisible" separator=" or " add="payment_state in ('in_payment', 'paid') or amount_residual == 0 or (is_advance_document and advance_application_state == 'applied')"/>
+            </xpath>
+
+            <!-- Ocultar botón Publicar (Post) duplicado y dejar solo el Confirmar -->
+            <xpath expr="//button[@name='action_post'][1]" position="attributes">
+                <attribute name="invisible">hide_post_button or move_type != 'entry' or display_inactive_currency_warning or is_advance_document</attribute>
+            </xpath>
+
+            <!-- Cambiar el label de Fecha Factura a Fecha Anticipo -->
+            <xpath expr="//label[@for='invoice_date'][1]" position="attributes">
+                <attribute name="invisible">move_type not in ('out_invoice', 'out_refund', 'out_receipt') or is_advance_document</attribute>
+            </xpath>
+            <xpath expr="//label[@for='invoice_date'][2]" position="attributes">
+                <attribute name="invisible">move_type not in ('in_invoice', 'in_refund', 'in_receipt') or is_advance_document</attribute>
+            </xpath>
+            <xpath expr="//field[@name='invoice_date']" position="before">
+                <label for="invoice_date" string="Fecha Anticipo" style="font-weight:bold;" invisible="not is_advance_document"/>
+            </xpath>
+
+            <!-- Ocultar campos innecesarios en el anticipo -->
+            <xpath expr="//field[@name='partner_shipping_id']" position="attributes">
+                <attribute name="invisible">move_type not in ('out_invoice', 'out_refund', 'out_receipt') or is_advance_document</attribute>
+            </xpath>
+            <xpath expr="//field[@name='ref']" position="attributes">
+                <attribute name="invisible">move_type not in ('in_invoice', 'in_receipt', 'in_refund') or is_advance_document</attribute>
+            </xpath>
+            <xpath expr="//label[@for='ref']" position="attributes">
+                <attribute name="invisible">move_type not in ('in_invoice', 'in_receipt', 'in_refund') or is_advance_document</attribute>
+            </xpath>
+            <xpath expr="//field[@name='invoice_vendor_bill_id']" position="attributes">
+                <attribute name="invisible">state != 'draft' or move_type != 'in_invoice' or is_advance_document</attribute>
+            </xpath>
+            <xpath expr="//label[@for='invoice_vendor_bill_id']" position="attributes">
+                <attribute name="invisible">state != 'draft' or move_type != 'in_invoice' or is_advance_document</attribute>
+            </xpath>
+            <xpath expr="//field[@name='payment_reference']" position="attributes">
+                <attribute name="invisible">move_type not in ('out_invoice', 'out_refund', 'in_invoice', 'in_refund', 'out_receipt', 'in_receipt') or is_advance_document</attribute>
+            </xpath>
+            <xpath expr="//field[@name='partner_bank_id']" position="attributes">
+                <attribute name="invisible">move_type not in ('in_invoice', 'in_refund', 'in_receipt') or payment_state in ('in_payment', 'paid') or is_advance_document</attribute>
+            </xpath>
+            
+            <xpath expr="//span[hasclass('o_form_label')]/field[@name='move_type']" position="attributes">
+                <attribute name="invisible">move_type == 'entry' or state == 'draft' or is_advance_document</attribute>
+            </xpath>
+            <xpath expr="//span[hasclass('o_form_label')]/field[@name='move_type']" position="after">
+                <span invisible="not is_advance_document or state == 'draft'">Anticipo</span>
+            </xpath>
+            
+            <!-- Botón de ayuda informativo ubicado al lado del nombre (número) del documento -->
+            <xpath expr="//div[hasclass('oe_title')]/h1/field[@name='name']" position="after">
+                <button name="%(action_advance_help_wizard)d"
+                        type="action"
+                        icon="fa-info-circle"
+                        class="btn btn-link text-info ms-2 px-1"
+                        title="Ayuda y Configuración"
+                        invisible="not is_advance_document"
+                        style="font-size: 0.6em; vertical-align: middle; text-decoration: none;"/>
+            </xpath>
+
+            <!-- Ocultar el botón de Nota de Crédito para los documentos de anticipo -->
+            <xpath expr="//header/button[@name='action_reverse'][1]" position="attributes">
+                <attribute name="invisible">move_type not in ('out_invoice', 'in_invoice') or state != 'posted' or is_advance_document</attribute>
+            </xpath>
+
+            <!-- Ocultar la columna de Producto en las líneas del documento para los anticipos -->
+            <xpath expr="//field[@name='invoice_line_ids']//field[@name='product_id']" position="attributes">
+                <attribute name="column_invisible">parent.is_advance_document</attribute>
+            </xpath>
+            
+            <xpath expr="//field[@name='invoice_line_ids']//field[@name='price_subtotal']" position="after">
+                <field name="advance_base_amount" 
+                       column_invisible="parent.currency_id == parent.company_currency_id or not parent.is_advance_document"
+                       widget="monetary"
+                       options="{'currency_field': 'company_currency_id'}"/>
+            </xpath>
+
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_advance_bridge"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="fa-exchange"
+                        invisible="advance_bridge_count == 0">
+                    <field name="advance_bridge_count" widget="statinfo" string="Asiento Puente"/>
+                </button>
+            </xpath>
+
+            <!-- Mostrar total en moneda base debajo del total -->
+            <xpath expr="//field[@name='tax_totals']" position="after">
+                <field name="advance_total_base_amount" 
+                       invisible="currency_id == company_currency_id or not is_advance_document"
+                       widget="monetary" options="{'currency_field': 'company_currency_id'}"/>
+            </xpath>
+
+            <!-- Apuntamos específicamente al campo partner_id dentro del grupo principal izquierdo para máxima compatibilidad -->
+            <xpath expr="//group[@id='header_left_group']//field[@name='partner_id']" position="after">
+                <field name="is_advance_document" invisible="1" readonly="1"/>
+                <field name="advance_application_state" invisible="1"/>
+                <field name="advance_sale_order_id" 
+                       domain="[('partner_id', '=', partner_id)]"
+                       options="{'no_create': True}"
+                       placeholder="Seleccione orden..."/>
+                <field name="advance_purchase_order_id" 
+                       domain="[('partner_id', '=', partner_id)]"
+                       options="{'no_create': True}"
+                       placeholder="Seleccione orden..."/>
+            </xpath>
+
+            <xpath expr="//page[@name='other_info']//group[@name='accounting_info_group']" position="inside">
+                <field name="advance_bridge_move_id" invisible="not is_advance_document"/>
+            </xpath>
+
+        </field>
+    </record>
+
+    <!-- Vista Formulario Primaria Exclusiva para Anticipos -->
+    <record id="view_move_form_advance" model="ir.ui.view">
+        <field name="name">account.move.form.advance</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="mode">primary</field>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@id='invoice_tab'] | //page[@name='invoice_tab']" position="attributes">
+                <attribute name="string">Líneas de Anticipos</attribute>
+            </xpath>
+            <xpath expr="//field[@name='invoice_line_ids']//field[@name='name']" position="attributes">
+                <attribute name="string">Descripción</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_customer_advance" model="ir.actions.act_window">
+        <field name="name">Anticipos de Clientes</field>
+        <field name="res_model">account.move</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('is_advance_document', '=', True), ('move_type', '=', 'out_invoice')]</field>
+        <field name="context">{'default_move_type': 'out_invoice', 'default_is_advance_document': True}</field>
+    </record>
+
+    <record id="action_customer_advance_view_list" model="ir.actions.act_window.view">
+        <field name="sequence" eval="1"/>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_tree_advance_customer"/>
+        <field name="act_window_id" ref="action_customer_advance"/>
+    </record>
+
+    <record id="action_customer_advance_view_form" model="ir.actions.act_window.view">
+        <field name="sequence" eval="2"/>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_move_form_advance"/>
+        <field name="act_window_id" ref="action_customer_advance"/>
+    </record>
+
+    <menuitem id="menu_customer_advance" 
+              name="Anticipos de Clientes" 
+              parent="account.menu_finance_receivables" 
+              action="action_customer_advance" 
+              sequence="20"/>
+
+
+    <record id="action_supplier_advance" model="ir.actions.act_window">
+        <field name="name">Anticipos a Proveedores</field>
+        <field name="res_model">account.move</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('is_advance_document', '=', True), ('move_type', '=', 'in_invoice')]</field>
+        <field name="context">{'default_move_type': 'in_invoice', 'default_is_advance_document': True}</field>
+    </record>
+
+    <record id="action_supplier_advance_view_list" model="ir.actions.act_window.view">
+        <field name="sequence" eval="1"/>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_tree_advance_supplier"/>
+        <field name="act_window_id" ref="action_supplier_advance"/>
+    </record>
+
+    <record id="action_supplier_advance_view_form" model="ir.actions.act_window.view">
+        <field name="sequence" eval="2"/>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_move_form_advance"/>
+        <field name="act_window_id" ref="action_supplier_advance"/>
+    </record>
+
+    <menuitem id="menu_supplier_advance" 
+              name="Anticipos a Proveedores" 
+              parent="account.menu_finance_payables" 
+              action="action_supplier_advance" 
+              sequence="20"/>
+              
+</odoo>
